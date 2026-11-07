@@ -158,7 +158,8 @@ function checkSpecialLeavesAndTri(days, weeks, symbols, baseTri, rosterTri){
   const isQualifyingLeave = sym =>
     sym.includes('公') || sym.includes('訓') ||
     sym.includes('病') || sym.includes('喪') ||
-    sym.includes('產') || sym.includes('陪');
+    sym.includes('產') || sym.includes('陪') ||
+    sym.includes('婚') || sym.includes('傷');
 
   let gridTriCount = 0;
   for(let d = 0; d < days; d++){
@@ -188,7 +189,7 @@ function checkSpecialLeavesAndTri(days, weeks, symbols, baseTri, rosterTri){
   }
 
   // 判定連續請假天數（依公務人員請休方式計算）：
-  // 公假受訓、病假、喪假、產假/陪產假在放假日前與放假日後相連，
+  // 公假受訓、婚假、喪假、產假/陪產假、病假在放假日前與放假日後相連，
   // 中間夾帶之六日例假日及國定假日（公務人員本即放假，輪休表常以 ▲ 標記），視為連續串接！
   const isLeaveDay = new Array(days).fill(false);
   for(let d = 0; d < days; d++){
@@ -225,7 +226,7 @@ function checkSpecialLeavesAndTri(days, weeks, symbols, baseTri, rosterTri){
     }
   }
 
-  // 跨週隔週一請休（週一至週五公假，隔週一若請休非超休，連同六日以 7 天計）
+  // 跨週隔週一請休（週一至週五公假/婚假等特殊假，隔週一若請休非超休，連同六日以 7 天以上計）
   for(let d = 0; d < days; d++){
     if(weeks[d] === '一' && isQualifyingLeave(symbols[d] || "")){
       let monToFri = true;
@@ -254,33 +255,55 @@ function checkSpecialLeavesAndTri(days, weeks, symbols, baseTri, rosterTri){
     for(let d = 0; d < days; d++) isLeaveDay[d] = true;
   }
 
-  // 計算最長連續請假天數
+  // 計算最長連續請假區間
   let maxContinuousStreak = 0;
+  let bestStart = -1, bestEnd = -1;
   let curStreak = 0;
+  let curStart = 0;
   for(let d = 0; d < days; d++){
     if(isLeaveDay[d]){
+      if(curStreak === 0) curStart = d;
       curStreak++;
-      if(curStreak > maxContinuousStreak) maxContinuousStreak = curStreak;
+      if(curStreak > maxContinuousStreak){
+        maxContinuousStreak = curStreak;
+        bestStart = curStart;
+        bestEnd = d;
+      }
     }else{
       curStreak = 0;
+    }
+  }
+
+  // 計算在連續請假區間內，輪休表本身填列為 ▲ 的天數（即週末或例假以 ▲ 標記之天數）
+  let streakTriDays = 0;
+  if(maxContinuousStreak >= 8 && bestStart >= 0 && bestEnd >= 0){
+    for(let d = bestStart; d <= bestEnd; d++){
+      if(symbols[d] === '▲') streakTriDays++;
     }
   }
 
   let expectedTri = baseTri;
   let formulaStr = "";
   let rawExpected = baseTri;
+  let proRatedTri = baseTri;
 
   if(isFullMonthTraining){
-    expectedTri = 0;
+    expectedTri = triDays;
     rawExpected = 0;
-    formulaStr = "全月公假受訓隨班休假（連續 " + days + " 天無出勤）：依公務人員請休方式計算，外勤應休本休為 0 天";
+    formulaStr = "全月公假受訓隨班休假（連續 " + days + " 天無出勤）：外勤應休本休為 0 天，輪休表填列 " + triDays + " 天 ▲ 實為公務人員六日例假日放假，符合規定";
     streakReasons.push("全月連續公假受訓（出勤 0 天），依公務人員班表作息，外勤應休本休為 0 天；輪休表填有 " + triDays + " 天 ▲ 實為公務人員六日例假及國定假日放假");
   }else if(maxContinuousStreak >= 8){
     const deductDays = maxContinuousStreak;
     rawExpected = (baseTri / days) * (days - deductDays);
-    expectedTri = Math.round(rawExpected);
-    formulaStr = "連續請假達 " + maxContinuousStreak + " 天（依公務人員原則串接六日例假）：(" + baseTri + " / " + days + ") × (" + days + " - " + deductDays + ") = " + rawExpected.toFixed(2) + " → 應休本休為 " + expectedTri + " 天";
-    streakReasons.push("連續請假含六日例假日達 " + maxContinuousStreak + " 天（符合連續超過 7 天原則）");
+    proRatedTri = Math.round(rawExpected);
+    expectedTri = proRatedTri + streakTriDays;
+    if(streakTriDays > 0){
+      formulaStr = "連續請假達 " + maxContinuousStreak + " 天（依公務人員原則串接六日例假）：折算基準本休 (" + baseTri + " / " + days + ") × (" + days + " - " + deductDays + ") = " + rawExpected.toFixed(2) + " → " + proRatedTri + " 天；加計請假期間例假日填列 ▲ 共 " + streakTriDays + " 天，輪休表應有本休合計為 " + expectedTri + " 天 (" + proRatedTri + "+" + streakTriDays + ")";
+      streakReasons.push("連續請假含六日例假日達 " + maxContinuousStreak + " 天，扣除該區間折算本休 " + proRatedTri + " 天，加上請假期間例假日排定之本休 " + streakTriDays + " 天，合計應有 " + expectedTri + " 天");
+    }else{
+      formulaStr = "連續請假達 " + maxContinuousStreak + " 天（依公務人員原則串接六日例假）：(" + baseTri + " / " + days + ") × (" + days + " - " + deductDays + ") = " + rawExpected.toFixed(2) + " → 應休本休為 " + expectedTri + " 天";
+      streakReasons.push("連續請假含六日例假日達 " + maxContinuousStreak + " 天（符合連續超過 7 天原則）");
+    }
   }else{
     expectedTri = baseTri;
     rawExpected = baseTri;
@@ -292,7 +315,7 @@ function checkSpecialLeavesAndTri(days, weeks, symbols, baseTri, rosterTri){
   }
 
   const diff = triDays - expectedTri;
-  return { specialDays, gongDays: (isFullMonthTraining ? days : maxContinuousStreak), qualifyingDays, triDays, expectedTri, diff, formulaStr, rawExpected, streakReasons, isOverThreshold: (maxContinuousStreak >= 8 || isFullMonthTraining), isFullMonthTraining, workDays, maxContinuousStreak };
+  return { specialDays, gongDays: (isFullMonthTraining ? days : maxContinuousStreak), qualifyingDays, triDays, expectedTri, diff, formulaStr, rawExpected, streakReasons, isOverThreshold: (maxContinuousStreak >= 8 || isFullMonthTraining), isFullMonthTraining, workDays, maxContinuousStreak, streakTriDays, proRatedTri };
 }
 
 /* ================= 讀 xlsx ================= */
@@ -659,7 +682,8 @@ function updateModalCalculator(){
     desc = '<div style="margin-top:8px;line-height:1.65;">' +
       '• <b>門檻判定</b>：累計請假 <strong>' + g + ' 天</strong>且<strong>符合連續超過 7 天（8 天以上）原則</strong>，依公務人員計假公式折算。<br>' +
       '• <b>折算公式</b>：<code>(' + baseTri + ' ÷ ' + days + ') × (' + days + ' - ' + g + ') = ' + raw.toFixed(2) + '</code><br>' +
-      '• <b>折算結果</b>：應休本休天數（▲）四捨五入為 <strong>' + exp + ' 天</strong>（外勤基準天數 ' + baseTri + ' 天扣減 <strong>' + Math.abs(diff) + ' 天</strong>）。' +
+      '• <b>折算結果</b>：應休本休天數（▲）四捨五入為 <strong>' + exp + ' 天</strong>（外勤基準天數 ' + baseTri + ' 天扣減 <strong>' + Math.abs(diff) + ' 天</strong>）。<br>' +
+      '• <b>📌 跨週末填列 ▲ 說明</b>：若連續請假期間跨越週末假日（六、日），且輪休表在該週末填列為「▲」（例如 2 天），則輪休表顯示之總本休天數為【折算本休 + 期間排定之週末本休】：<strong>' + exp + ' + 2 = ' + (exp + 2) + ' 天</strong>（例：11月陳造汯婚假連續跨週末8天，折算 12 天 + 週末 2 天 ▲ = 輪休表顯示 14 天，完全符合規定）。' +
       '</div>';
   }else{
     const reason = !isContinuous
@@ -677,8 +701,8 @@ function updateModalCalculator(){
     '<div>' + badge + '</div>' +
   '</div>' +
   '<div style="font-size:13px;color:var(--ink-2);">' +
-    '• <b>試算假別</b>（公假/受訓、病假、喪假、產假/陪產假）：<strong>' + g + ' 天</strong>' +
-    (isCross ? ' <span style="color:var(--accent-ink);font-weight:600;">（含週一至五公假且隔週一請休，六日納入合計以 7 天計）</span>' : '') +
+    '• <b>試算假別</b>（公假/受訓、婚假、喪假、產假/陪產假、病假等）：<strong>' + g + ' 天</strong>' +
+    (isCross ? ' <span style="color:var(--accent-ink);font-weight:600;">（含週一至五請假且隔週一續假，六日納入合計以 7 天以上計）</span>' : '') +
   '</div>' +
   desc;
 }

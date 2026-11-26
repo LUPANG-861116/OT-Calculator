@@ -1007,8 +1007,24 @@ function hoursOf(sym){
   return r ? r.hours : classify(sym).hours;
 }
 
+function getCurrentUnitKey(){
+  if(S.A || S.B){
+    const u = extractUnitName();
+    if(u && u.includes("分隊")){
+      const m = u.match(/([^\s]+?分隊)/);
+      if(m) return m[1];
+    }
+  }
+  return "default";
+}
+
 function getIgnoredNames(){
   try{
+    const unit = getCurrentUnitKey();
+    if(unit !== "default"){
+      const unitSaved = localStorage.getItem("chaoqin_ignored_" + unit);
+      if(unitSaved !== null) return String(unitSaved);
+    }
     const saved = localStorage.getItem("chaoqin_ignored_names");
     if(saved !== null && saved !== "龔揚鈞") return String(saved);
     if(saved === "龔揚鈞"){
@@ -1022,6 +1038,10 @@ function getIgnoredNames(){
 function setIgnoredNames(val){
   const str = String(val == null ? "" : val);
   try{
+    const unit = getCurrentUnitKey();
+    if(unit !== "default"){
+      localStorage.setItem("chaoqin_ignored_" + unit, str);
+    }
     localStorage.setItem("chaoqin_ignored_names", str);
   }catch(e){}
   renderShieldChips();
@@ -1812,6 +1832,13 @@ function updateDetectedUnit(){
       el.innerHTML = esc(unit);
     }
   }
+  const badge = $("shieldUnitBadge");
+  if(badge && unit){
+    const mBranch = unit.match(/([^\s]+?分隊)/);
+    const bName = mBranch ? mBranch[1] : unit;
+    badge.textContent = bName + " 專屬記憶";
+  }
+  renderShieldChips();
 }
 
 function fillDocSheet(doc, sheetName, ra, du, plan, ymInfo, isAudit){

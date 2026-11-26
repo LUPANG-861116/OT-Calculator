@@ -459,9 +459,10 @@ button.ghost:hover{background:var(--surface-2); color:var(--ink)}
       <!-- 排除屏蔽人員名單 -->
       <div style="margin-top:14px; padding:14px 18px; background:var(--surface); border:1.5px solid var(--line-2); border-radius:8px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
-          <div style="display:flex; align-items:center; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-size:16px">🚫</span>
             <strong style="font-size:14px; color:var(--ink);">人員屏蔽設定（長期借調／局本部／不在分隊同仁）</strong>
+            <span id="shieldUnitBadge" class="badge b-v" style="font-size:11px; padding:2px 8px;">各分隊獨立記憶</span>
             <span style="font-size:12px; color:var(--muted);">（被屏蔽人員將不填寫超勤，且不計入請領總額）</span>
           </div>
           <div style="display:flex; gap:8px;">

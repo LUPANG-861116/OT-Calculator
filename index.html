@@ -585,11 +585,11 @@ button.ghost:hover{background:var(--surface-2); color:var(--ink)}
                 <span class="tl-ver">v1.6 最新版本</span>
                 <span class="tl-date">115.11.26</span>
               </div>
-              <div class="tl-title">支援「請▲時數」輪休表假別讀取 & 上傳檔案自動切換目標月份</div>
+              <div class="tl-title">支援「請▲時數」輪休表假別讀取 & 步驟 0 目標月份主導定義</div>
               <ul class="tl-list">
+                <li><b>步驟 0 目標月份主導</b>：系統完全以最一開始「步驟 0」所設定之「民國年份」與「作業月份」為絕對依據，由使用者自主定義作業月份，上傳檔案不會被擅自竄改。</li>
+                <li><b>單一工作表空白範本智慧對齊</b>：解決載入 31 天空白範本（工作表 <code>11510</code>）搭配 12 月輪休表（工作表 <code>11512</code>）時工作表名稱不一致之問題，系統自動依步驟 0 設定之目標月份對齊並完美匯出。</li>
                 <li><b>假別統計相容性升級</b>：全面支援分隊輪休表「請▲時數」、「補▲時數」及「本▲▲」等標籤讀取，解決因符號替換為「▲」導致無法自動帶入請休與補休時數之問題。</li>
-                <li><b>智慧上傳月份辨識</b>：上傳輪休表或清冊時，系統自動依工作表名稱（如 <code>11512</code>）、標題（如 <code>115年12月</code>）及檔名精準辨識作業年月，自動同步步驟 0 之目標月份，無需手動調整。</li>
-                <li><b>單一工作表空白範本智慧配對</b>：解決載入 31 天空白範本（工作表 <code>11510</code>）搭配 12 月輪休表（工作表 <code>11512</code>）時工作表名稱不一致之問題，自動對齊為當前目標月份並完美匯出。</li>
               </ul>
             </div>
 
@@ -1777,22 +1777,6 @@ async function take(file, slot){
     fn.textContent = file.name;
     $(slot === "A" ? "ddA" : "ddB").textContent = book.sheets.length + " 個工作表";
     await saveFileToDb(slot, file);
-
-    // 自動偵測檔案月份並同步至步驟 0（以輪休表 A 槽優先）
-    let firstCells = null;
-    if(slot === "A" && book.sheets && book.sheets.length){
-      try{ firstCells = await readCells(book, book.sheets[0].path); }catch(e){}
-    }
-    const detected = detectYearMonth(file, book, firstCells);
-    if(detected){
-      const yEl = $("selYear"), mEl = $("selMonth");
-      if(yEl && mEl && (Number(mEl.value) !== detected.month || Number(yEl.value) !== detected.year)){
-        yEl.value = String(detected.year);
-        mEl.value = String(detected.month);
-        updateMonthConfig(false);
-      }
-    }
-
     await refresh();
   }catch(err){
     S[slot] = null; zone.classList.remove("ok");
@@ -1806,46 +1790,32 @@ async function refresh(){
   const both = S.A && S.B;
   if(!both){ $("barMsg").textContent = S.A || S.B ? "還差一份檔案。" : "先把兩份檔案丟進上面的框裡。"; return; }
 
+  // 永遠以步驟 0 設定之民國年份與作業月份為最高主導依據
   const mi = getMonthInfo(S.year, S.month);
-  const targetSheet = mi.sheetName; // e.g. "11512"
+  const targetSheet = mi.sheetName; // 依步驟 0 生成，例如 "11512"
 
   const nameA = new Set(S.A.sheets.map(s => s.name));
   let common = S.B.sheets.filter(s => nameA.has(s.name)).map(s => s.name);
   const sel = $("selSheet");
 
   if(common.includes(targetSheet)){
+    // 兩份檔案皆包含步驟 0 設定之目標工作表
     S.sheet = targetSheet;
+  }else if(S.A.sheets.length === 1 || S.B.sheets.length === 1){
+    // 任一檔案為單一工作表（例如單月輪休表或空白清冊範本），依步驟 0 設定之目標月份進行配對處理
+    S.sheet = targetSheet;
+    common = [targetSheet];
+  }else if(nameA.has(targetSheet) || S.B.sheets.some(s => s.name === targetSheet)){
+    S.sheet = targetSheet;
+    common = [targetSheet];
   }else if(!common.length){
-    // 智慧工作表配對：若輪休表與超勤表為單一工作表，或超勤為空白範本（如 11510 搭配 12 月輪休表 11512）
-    if(S.A.sheets.length === 1 && S.B.sheets.length === 1){
-      const aName = S.A.sheets[0].name;
-      const bName = S.B.sheets[0].name;
-      if(aName === targetSheet || bName === targetSheet){
-        S.sheet = targetSheet;
-        common = [targetSheet];
-      }else if(/^\d{5}$/.test(aName)){
-        S.sheet = aName;
-        common = [aName];
-      }else if(/^\d{5}$/.test(bName)){
-        S.sheet = bName;
-        common = [bName];
-      }else{
-        S.sheet = targetSheet;
-        common = [targetSheet];
-      }
-    }else if(S.B.sheets.length === 1 && nameA.has(targetSheet)){
-      // S.B 為單一工作表空白清冊範本，直接對齊目標月份
-      S.sheet = targetSheet;
-      common = [targetSheet];
-    }else{
-      $("controls").classList.remove("hide");
-      sel.innerHTML = "";
-      fatal("兩份檔案沒有名稱相同的工作表，無法判斷要處理哪個月份。輪休表有「" +
-        S.A.sheets.map(s => s.name).join("、") + "」，超勤清冊有「" + S.B.sheets.map(s => s.name).join("、") + "」。");
-      return;
-    }
-  }else if(!S.sheet || !common.includes(S.sheet)){
-    S.sheet = common.includes(targetSheet) ? targetSheet : common[0];
+    $("controls").classList.remove("hide");
+    sel.innerHTML = "";
+    fatal("檔案中找不到步驟 0 選定之「" + S.year + " 年 " + S.month + " 月（" + targetSheet + "）」工作表。輪休表有「" +
+      S.A.sheets.map(s => s.name).join("、") + "」，超勤清冊有「" + S.B.sheets.map(s => s.name).join("、") + "」。請確認檔案或於上方步驟 0 調整作業月份。");
+    return;
+  }else{
+    S.sheet = common[0];
   }
 
   sel.innerHTML = common.map(n => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");

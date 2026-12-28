@@ -579,11 +579,25 @@ button.ghost:hover{background:var(--surface-2); color:var(--ink)}
         <div class="changelog-body">
           <div class="timeline">
 
-            <!-- Item v1.6 -->
+            <!-- Item v1.7 -->
             <div class="tl-item current">
               <div class="tl-dot"></div>
               <div class="tl-header">
-                <span class="tl-ver">v1.6 最新版本</span>
+                <span class="tl-ver">v1.7 最新版本</span>
+                <span class="tl-date">115.12.28</span>
+              </div>
+              <div class="tl-title">新增「訓」假別認定（訓練，回補 8 小時）</div>
+              <ul class="tl-list">
+                <li><b>「訓」假別正式納入認定</b>：將輪休表符號「<code>訓</code>」（訓練）正式認定為已確認假別（<code>訓練（回補8hr）</code>），不再顯示為待確認項目。</li>
+                <li><b>自動回補 8 小時請休時數</b>：比照身心調適假、喪假、產假／陪產假規則，每日服勤時數記為 <code>0</code> 小時，並自動確保回補 <code>8</code> 小時至請休時數（E 欄）；若輪休表底端公式尚未統計「訓」，系統將自動補計而不重複累加。</li>
+              </ul>
+            </div>
+
+            <!-- Item v1.6 -->
+            <div class="tl-item">
+              <div class="tl-dot"></div>
+              <div class="tl-header">
+                <span class="tl-ver">v1.6</span>
                 <span class="tl-date">115.11.26</span>
               </div>
               <div class="tl-title">支援「請▲時數」輪休表假別讀取 & 步驟 0 目標月份主導定義</div>
@@ -1325,13 +1339,14 @@ function parseRoster(cells){
   const week = rows.map(d => norm(cells.get(ref(weekCol, d.row))));
 
   // 搜尋底部統計列：請休時數、補休時數、本休天數
-  let leaveRow = null, compLeaveRow = null, triRow = null;
+  let leaveRow = null, compLeaveRow = null, triRow = null, hasXunSummaryRow = false;
   for(let r = nameRow + 25; r <= nameRow + 75; r++){
     for(let c = 1; c <= 3; c++){
       const val = norm(cells.get(ref(c, r)));
       if(val.includes("請休時數") || val.includes("請▲時數") || /請[休▲\s]*時數/.test(val)) leaveRow = r;
       if(val.includes("補休時數") || val.includes("補▲時數") || /補[休▲\s]*時數/.test(val)) compLeaveRow = r;
       if(val.includes("本休▲") || val.includes("本▲▲") || /^本[休▲]{1,2}$/.test(val) || (val.includes("本") && (val.includes("休") || val.includes("▲")) && !val.includes("總計"))) triRow = r;
+      if(val.includes("訓")) hasXunSummaryRow = true;
     }
   }
 
@@ -1360,6 +1375,17 @@ function parseRoster(cells){
     }
     return sym;
   }));
+
+  // 若輪休表底部統計列未包含「訓」的加總公式，自動為每位「訓」假別同仁回補 8 小時至請休時數(E欄)
+  if(!hasXunSummaryRow){
+    people.forEach((p, idx) => {
+      const xunCount = marks[idx].filter(sym => sym === "訓").length;
+      if(xunCount > 0){
+        p.leaveHours += xunCount * 8;
+        p.origLeave = p.leaveHours;
+      }
+    });
+  }
 
   return { nameRow, people, days: rows.length, week, marks, leaveRow, compLeaveRow, triRow, uncountedList };
 }
@@ -1446,7 +1472,7 @@ const BASE = {
   "陪產": [0, "v", "產假／陪產假（回補8hr）"],
   "超○": [HALF, "v", "超勤補休外宿（半天）"],
   "局":   [0, "a", "局本部支援"],
-  "訓":   [0, "a", "受訓"],
+  "訓":   [0, "v", "訓練（回補8hr）"],
   "事":   [0, "a", "事假"],
   "傷":   [0, "a", "公傷假"],
   "生":   [0, "a", "生理假"],

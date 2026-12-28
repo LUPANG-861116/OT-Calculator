@@ -423,13 +423,14 @@ function parseRoster(cells){
   const week = rows.map(d => norm(cells.get(ref(weekCol, d.row))));
 
   // 搜尋底部統計列：請休時數、補休時數、本休天數
-  let leaveRow = null, compLeaveRow = null, triRow = null;
+  let leaveRow = null, compLeaveRow = null, triRow = null, hasXunSummaryRow = false;
   for(let r = nameRow + 25; r <= nameRow + 75; r++){
     for(let c = 1; c <= 3; c++){
       const val = norm(cells.get(ref(c, r)));
       if(val.includes("請休時數") || val.includes("請▲時數") || /請[休▲\s]*時數/.test(val)) leaveRow = r;
       if(val.includes("補休時數") || val.includes("補▲時數") || /補[休▲\s]*時數/.test(val)) compLeaveRow = r;
       if(val.includes("本休▲") || val.includes("本▲▲") || /^本[休▲]{1,2}$/.test(val) || (val.includes("本") && (val.includes("休") || val.includes("▲")) && !val.includes("總計"))) triRow = r;
+      if(val.includes("訓")) hasXunSummaryRow = true;
     }
   }
 
@@ -458,6 +459,17 @@ function parseRoster(cells){
     }
     return sym;
   }));
+
+  // 若輪休表底部統計列未包含「訓」的加總公式，自動為每位「訓」假別同仁回補 8 小時至請休時數(E欄)
+  if(!hasXunSummaryRow){
+    people.forEach((p, idx) => {
+      const xunCount = marks[idx].filter(sym => sym === "訓").length;
+      if(xunCount > 0){
+        p.leaveHours += xunCount * 8;
+        p.origLeave = p.leaveHours;
+      }
+    });
+  }
 
   return { nameRow, people, days: rows.length, week, marks, leaveRow, compLeaveRow, triRow, uncountedList };
 }
@@ -544,7 +556,7 @@ const BASE = {
   "陪產": [0, "v", "產假／陪產假（回補8hr）"],
   "超○": [HALF, "v", "超勤補休外宿（半天）"],
   "局":   [0, "a", "局本部支援"],
-  "訓":   [0, "a", "受訓"],
+  "訓":   [0, "v", "訓練（回補8hr）"],
   "事":   [0, "a", "事假"],
   "傷":   [0, "a", "公傷假"],
   "生":   [0, "a", "生理假"],

@@ -460,7 +460,12 @@ function parseRoster(cells){
     return sym;
   }));
 
-  // 若輪休表底部統計列未包含「訓」的加總公式，自動為每位「訓」假別同仁回補 8 小時至請休時數(E欄)
+  // 若輪休表底部統計列與公式皆未包含「訓」的加總，才自動為每位「訓」假別同仁回補 8 小時至請休時數(E欄)
+  if(!hasXunSummaryRow && cells.formulas){
+    for(const f of cells.formulas.values()){
+      if(f && f.includes("訓")){ hasXunSummaryRow = true; break; }
+    }
+  }
   if(!hasXunSummaryRow){
     people.forEach((p, idx) => {
       const xunCount = marks[idx].filter(sym => sym === "訓").length;

@@ -1033,12 +1033,12 @@ async function downloadTemplate(type){
 }
 
 const FULL = 22, HALF = 10;
-const FLEX = /^(\d{1,2})\s*[-–~]\s*(\d{1,2})\s*彈$/;
+const FLEX = /^(\d{1,2})(?::00)?\s*[-–—~－～至到]\s*(\d{1,2})(?::00)?\s*的?(?:彈性休?|彈休?|彈)$/;
 
 function parseFlexRest(sym){
   if(!sym) return null;
   const clean = String(sym).replace(/\s+/g, "");
-  const m = clean.match(/^(\d{1,2})[-–~](\d{1,2})彈$/);
+  const m = clean.match(/^(\d{1,2})(?::00)?[-–—~－～至到](\d{1,2})(?::00)?的?(?:彈性休?|彈休?|彈)$/);
   if(!m) return null;
   const sH = Number(m[1]);
   const eH = Number(m[2]);

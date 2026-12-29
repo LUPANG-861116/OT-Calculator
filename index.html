@@ -1190,11 +1190,11 @@ function checkSpecialLeavesAndTri(days, weeks, symbols, baseTri, rosterTri){
     }
   }
 
-  // 計算在連續請假區間內，輪休表本身填列為 ▲ 的天數（即週末或例假以 ▲ 標記之天數）
+  // 計算在連續請假區間內，僅限週六、週日例假日輪休表本身填列為 ▲ 的天數（平日填 ▲ 屬於折算後應休之本休，不計入送的例假）
   let streakTriDays = 0;
   if(maxContinuousStreak >= 8 && bestStart >= 0 && bestEnd >= 0){
     for(let d = bestStart; d <= bestEnd; d++){
-      if(symbols[d] === '▲') streakTriDays++;
+      if(symbols[d] === '▲' && (weeks[d] === '六' || weeks[d] === '日')) streakTriDays++;
     }
   }
 
